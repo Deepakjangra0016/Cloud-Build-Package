@@ -1,0 +1,68 @@
+name: Build REDCap workspace demo APK
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Prepare Android project
+        shell: bash
+        run: |
+          flutter --version
+          flutter create --platforms=android --org org.example --project-name redcap_mobile_prototype --no-pub generated_android
+          cp pubspec.yaml generated_android/
+          cp lib/*.dart generated_android/lib/
+          rm -f generated_android/test/widget_test.dart
+          cp test/*.dart generated_android/test/
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          import re
+          ns = 'http://schemas.android.com/apk/res/android'
+          ET.register_namespace('android', ns)
+          p = Path('generated_android/android/app/src/main/AndroidManifest.xml')
+          t = ET.parse(p)
+          r = t.getroot()
+          a = r.find('application')
+          for k,v in {'label':'REDCap Workspace (Demo)', 'allowBackup':'false', 'usesCleartextTraffic':'false'}.items():
+              a.set('{%s}%s' % (ns,k),v)
+          if not any(e.get('{%s}name' % ns)=='android.permission.INTERNET' for e in r.findall('uses-permission')):
+              r.insert(0, ET.Element('uses-permission', {'{%s}name' % ns:'android.permission.INTERNET'}))
+          t.write(p, encoding='utf-8', xml_declaration=True)
+          g = Path('generated_android/android/app/build.gradle.kts')
+          if not g.exists():
+              raise SystemExit('Unexpected Gradle project format; inspect before building.')
+          s = g.read_text()
+          s,n = re.subn(r'minSdk\s*=\s*flutter\.minSdkVersion', 'minSdk = 24', s)
+          if n != 1:
+              raise SystemExit('Unexpected minSdk declaration; inspect before building.')
+          g.write_text(s)
+          PY
+      - name: Resolve dependencies and test
+        working-directory: generated_android
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos --no-fatal-warnings
+          flutter test
+      - name: Build installable debug APK
+        working-directory: generated_android
+        run: flutter build apk --debug
+      - name: Package APK
+        run: cp generated_android/build/app/outputs/flutter-apk/app-debug.apk REDCap_Workspace_v0.1.0_demo.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: REDCap_Workspace_v0.1.0_demo_APK
+          path: REDCap_Workspace_v0.1.0_demo.apk
+          if-no-files-found: error
+          retention-days: 7
