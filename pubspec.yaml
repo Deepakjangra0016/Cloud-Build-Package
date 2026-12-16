@@ -1,0 +1,19 @@
+name: redcap_mobile_prototype
+description: Independent REDCap-compatible synthetic-data prototype.
+publish_to: none
+version: 0.1.0+1
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+  flutter: '>=3.35.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  sqflite_sqlcipher: 3.4.1
+  flutter_secure_storage: 10.0.0
+  http: ^1.5.0
+  path: ^1.9.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+flutter:
+  uses-material-design: true
